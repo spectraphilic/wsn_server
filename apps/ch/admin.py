@@ -114,6 +114,10 @@ class Myr2HfdataAdmin(BaseHfdataAdmin):
 # Postproc
 #
 
+@admin.register(models.AdventdalenPostproc)
+class AdventdalenPostproc(ReadOnlyModelAdmin):
+    list_display = get_fields(models.AdventdalenPostproc)
+
 @admin.register(models.FinsefetenePostproc)
 class FinsefetenePostproc(ReadOnlyModelAdmin):
     list_display = get_fields(models.FinsefetenePostproc)
@@ -133,3 +137,7 @@ class Myr1Postproc(ReadOnlyModelAdmin):
 @admin.register(models.Myr2Postproc)
 class Myr2Postproc(ReadOnlyModelAdmin):
     list_display = get_fields(models.Myr2Postproc)
+
+@admin.register(models.Myr3Postproc)
+class Myr3Postproc(ReadOnlyModelAdmin):
+    list_display = get_fields(models.Myr3Postproc)
