@@ -17,7 +17,7 @@ application = get_asgi_application()
 
 
 # WebSockets support requires Django channels
-from django.conf import settings  # noqa: E402
+from django.conf import settings
 
 if 'channels' in settings.INSTALLED_APPS:
     from channels.auth import AuthMiddlewareStack
