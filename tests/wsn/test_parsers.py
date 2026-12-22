@@ -2,12 +2,15 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 import shutil
+import struct
 
 # Requirements
 import pytest
 
+from Crypto.Cipher import AES
+
 # Project
-from wsn.parsers import get_parser
+from wsn.parsers import get_parser, waspmote
 from wsn.parsers.base import (
     EmptyError,
     TruncatedError,
@@ -20,6 +23,13 @@ from wsn.parsers.cr6 import CR6Parser
 from wsn.parsers.licor import LicorParser
 from wsn.parsers.schemas import Schema
 from wsn.parsers.sommer import SommerParser
+
+
+# A binary v15 frame (type 6), the same one used in test_4G
+WASPMOTE_FRAME = bytes.fromhex(
+    '3C3D3E0640073C10FDC337DE2423B77B75DEE65C345D3FF8FBFFFFE7FFD148E13A400'
+    '06CAE425CECA947D25C8F124080DEC6421E29AA47D300A4F03E80663640D400003C40'
+)
 
 
 @pytest.fixture(scope='module')
@@ -318,3 +328,33 @@ def test_sommer():
         assert type(time) is datetime and time.tzinfo == UTC
         assert type(data) is dict
         assert fields == set(data)
+
+
+def test_waspmote_encrypted():
+    key = bytes(range(16))
+
+    # Encrypt the frame, with zero padding like the waspmotes do
+    padding = 16 - len(WASPMOTE_FRAME) % 16
+    assert 0 < padding < 16
+    plaintext = WASPMOTE_FRAME + bytes(padding)
+    blob = AES.new(key, AES.MODE_ECB).encrypt(plaintext)
+
+    # Wrap the encrypted frame (type 96, v15): serial id + encrypted payload
+    serial = 0x073C10FDC337DE24
+    body = struct.pack('>Q', serial) + blob
+    src = b'<=>' + bytes([96, len(body)]) + body
+
+    # Without a key we cannot parse it
+    with pytest.raises(waspmote.ParseError, match='no key'):
+        waspmote.parse_frame(src)
+
+    # With the wrong key the decryption gives garbage
+    with pytest.raises(waspmote.ParseError):
+        waspmote.parse_frame(src, cipher_key=bytes(reversed(key)))
+
+    # With the right key we get the same frame as the unencrypted one
+    frame, rest = waspmote.parse_frame(src, cipher_key=key)
+    assert rest == b''
+    assert frame['serial'] == serial
+    expected, _ = waspmote.parse_frame(WASPMOTE_FRAME)
+    assert frame == expected

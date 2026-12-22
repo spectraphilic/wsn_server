@@ -30,6 +30,11 @@ Solution: Run tasks synchronously (task_always_eager), propagate errors
 
 import pytest
 
+# Celery singleton
+from celery_singleton.backends import get_backend
+from celery_singleton.backends.base import BaseBackend
+from celery_singleton.config import Config
+
 # Django
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -37,6 +42,32 @@ from rest_framework.authtoken.models import Token
 
 # Django REST framework
 from rest_framework.test import APIClient
+
+
+class MemorySingletonBackend(BaseBackend):
+    """
+    In-memory lock backend for celery-singleton, so the tests don't require
+    a Redis server.
+    """
+
+    def __init__(self, url=None):
+        self.locks = {}
+
+    def lock(self, lock, task_id, expiry=None):
+        if lock in self.locks:
+            return False
+        self.locks[lock] = task_id
+        return True
+
+    def unlock(self, lock):
+        self.locks.pop(lock, None)
+
+    def get(self, lock):
+        return self.locks.get(lock)
+
+    def clear(self, key_prefix):
+        for lock in [key for key in self.locks if key.startswith(key_prefix)]:
+            del self.locks[lock]
 
 
 class API:
@@ -71,6 +102,7 @@ class API:
 @pytest.fixture(scope='session')
 def celery_session_app(celery_session_app):
     celery_session_app.conf.singleton_backend_url = settings.CELERY_SINGLETON_BACKEND_URL
+    celery_session_app.conf.singleton_backend_class = MemorySingletonBackend
 
     # Run tasks synchronously and propagate errors to have meaningful
     # tracebacks.
@@ -78,6 +110,14 @@ def celery_session_app(celery_session_app):
     celery_session_app.conf.task_eager_propagates = True
 
     return celery_session_app
+
+
+@pytest.fixture(scope='session')
+def singleton_backend(celery_session_app):
+    """
+    The shared in-memory backend used by the singleton tasks in tests.
+    """
+    return get_backend(Config(celery_session_app))
 
 
 @pytest.fixture(scope='session')
