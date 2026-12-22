@@ -25,7 +25,9 @@ jobs:
           --health-retries 5
 
       clickhouse:
-        image: clickhouse/clickhouse-server:latest
+        # The default (scratch-based) image has no shell, so Docker cannot run
+        # the string --health-cmd; the -ubuntu variant does.
+        image: clickhouse/clickhouse-server:26.12-ubuntu
         env:
           CLICKHOUSE_USER: default
           CLICKHOUSE_PASSWORD: clickhouse
